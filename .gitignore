@@ -1,0 +1,9 @@
+*.o
+*.out
+*.exe
+*.zip
+*~
+*.swp
+data/snap/
+bin/
+build/
