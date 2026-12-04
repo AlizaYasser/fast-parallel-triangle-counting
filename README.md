@@ -19,6 +19,15 @@ nodes are ranked by degree (lowest first, ties by id).
     ./bin/baseline G.txt omp 4 dynamic                 # OpenMP: threads, schedule (static|dynamic|guided)
     mpirun -np 4 ./bin/aop G.txt N                     # MPI AOP, scheme N
     mpirun -np 4 ./bin/aop G.txt N 2 dynamic           # AOP + 2 OpenMP threads per rank
+    mpirun -np 4 ./bin/aop G.txt DPD                   # AOP with load balancing: N | D | DH | DDH | DH2 | DPD
+    ./bin/balance G.txt 2 4 8                          # check ranges + exact work per rank for every scheme
+
+## Load-balancing experiments
+    bash data/gen/download_snap.sh                     # SNAP graphs into data/snap/ (not committed)
+    python3 data/gen/gen_graph.py pa 200000 20 1 out.txt   # or gnp: seeded random / skewed graphs
+    bash scripts/test_partition.sh                     # every scheme, p = 1,2,4,8, must match the baseline
+    bash scripts/run_experiments.sh                    # results/balance*.csv (1 warm-up + median of 5)
+    python3 scripts/make_plots.py web-BerkStan 4       # charts into report/
 
 ## Expected output (exactly two lines)
     triangles 4
