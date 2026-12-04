@@ -1,26 +1,125 @@
-# PDC Final Project - Parallel Minds (Paper 43: Fast Parallel Algorithms for Counting and Listing Triangles in Big Graphs)
+# Parallel Triangle Counting in Big Graphs (Paper 43)
+
+CS-3006 Parallel and Distributed Computing, Fall 2026. Group: Parallel Minds (Section B).
+Members: Aliza [roll no.], Navaira Azmat [roll no.], Madiha Shahzad [roll no.]
+
+Base paper: S. Arifuzzaman, M. Khan, M. Marathe, *Fast Parallel Algorithms for Counting and Listing Triangles in Big Graphs*, ACM TKDD 14(1), Article 5, 2019.
+
+We reproduce the paper's algorithms as our baseline (sequential NodeIteratorN and NodeIterator++, MPI AOP) and add our own improvements: OpenMP threads (alone and inside each MPI process), the paper's load-balancing schemes (N, D, DPD) inside AOP, MPI ANOP with direct and surrogate communication, and an AVX2 set-intersection kernel.
+
+All code in this repository was written by the group. No code from the paper's authors or any repository was copied. AI assistance is disclosed in the report.
 
 ## Dependencies
-Ubuntu, g++ (C++17, tested with 13.3), OpenMPI (`sudo apt install openmpi-bin libopenmpi-dev`), make.
+
+- Ubuntu (tested on 24.04), `g++` with C++17 and OpenMP (tested with g++ 13.3), `make`
+- OpenMPI: `sudo apt install openmpi-bin libopenmpi-dev`
+- CPU with AVX2 for the SIMD kernel (Intel Core i7-13620H used)
+- `python3` with `pandas` and `matplotlib` only for the plotting script (optional)
+
+## Folder layout
+
+```
+src/common/      graph loader, CSR graph, scalar intersect         (Aliza)
+src/baseline/    NodeIteratorN, NodeIterator++, brute force,
+                 OpenMP version, run_baseline.sh                   (Aliza)
+src/mpi_aop/     MPI AOP and AOP + OpenMP hybrid                   (Aliza)
+src/partition/   load-balancing schemes N, D, DPD                  (Navaira)
+src/mpi_anop/    MPI ANOP direct + surrogate, AVX2 intersect       (Madiha)
+data/tiny/       hand-checked test graphs
+data/gen/        graph generators and download script              (Navaira)
+scripts/         experiment and plot scripts, tiny-graph test
+results/         CSV timings (our own runs only)
+report/          report text and figures
+```
+
+## Input format
+
+A SNAP edge list: a text file with one edge `u v` per line; lines starting with `#` are comments. The loader treats the graph as undirected, removes self-loops and duplicate edges, ranks the nodes by degree (lowest first, ties by id), renames them 0..n-1 in that order, and stores for each node only its higher-ranked neighbours in CSR arrays.
 
 ## Build
-    make            # builds bin/baseline and, if mpicxx exists, bin/aop
-    make test       # checks the tiny graphs against known answers
 
-## Input
-SNAP edge list: text file, one edge `u v` per line, lines starting with `#` are comments.
-The graph is treated as undirected; self-loops and duplicate edges are removed;
-nodes are ranked by degree (lowest first, ties by id).
+```bash
+make            # builds bin/baseline, and bin/aop if mpicxx is installed
+make test       # checks the tiny graphs against their known answers
+make clean
+```
+
+Everything is compiled with `-std=c++17 -O3 -fopenmp`.
+
+## Download the datasets
+
+The SNAP graphs are not stored in the repository (they are git-ignored). Download them into `data/snap/`:
+
+```bash
+mkdir -p data/snap && cd data/snap
+wget -c https://snap.stanford.edu/data/email-Enron.txt.gz
+wget -c https://snap.stanford.edu/data/web-Google.txt.gz
+wget -c https://snap.stanford.edu/data/web-BerkStan.txt.gz
+gunzip *.gz
+cd ../..
+```
 
 ## Run
-    ./bin/baseline data/tiny/k4.txt                    # sequential NodeIteratorN
-    ./bin/baseline G.txt nodeiterpp                    # NodeIterator++
-    ./bin/baseline G.txt brute                         # brute force (tiny graphs only)
-    ./bin/baseline G.txt omp 4 dynamic                 # OpenMP: threads, schedule (static|dynamic|guided)
-    mpirun -np 4 ./bin/aop G.txt N                     # MPI AOP, scheme N
-    mpirun -np 4 ./bin/aop G.txt N 2 dynamic           # AOP + 2 OpenMP threads per rank
 
-## Expected output (exactly two lines)
-    triangles 4
-    time_ms 0.001
-Only the counting kernel is timed. For MPI the slowest rank is reported.
+Every program prints exactly two lines: `triangles <count>` and `time_ms <milliseconds>`. Only the counting kernel is timed (not loading, graph building, memory allocation or printing). For MPI, the slowest rank is reported.
+
+```bash
+# sequential and OpenMP: ./bin/baseline <graph> [algo] [threads] [schedule]
+./bin/baseline data/tiny/k4.txt                         # NodeIteratorN (default)
+./bin/baseline data/snap/email-Enron.txt nodeiter       # sequential NodeIteratorN
+./bin/baseline data/snap/email-Enron.txt nodeiterpp     # sequential NodeIterator++
+./bin/baseline data/tiny/bowtie.txt brute               # brute force (tiny graphs only)
+./bin/baseline data/snap/web-Google.txt omp 8 dynamic   # OpenMP, 8 threads (static|dynamic|guided)
+
+# MPI AOP: mpirun -np P ./bin/aop <graph> [scheme] [threads] [schedule]
+mpirun --oversubscribe -np 4 ./bin/aop data/snap/web-Google.txt N          # 4 processes, equal-node split
+mpirun --oversubscribe -np 4 ./bin/aop data/snap/web-Google.txt N 2 dynamic  # 4 processes x 2 OpenMP threads
+
+# per-rank times (to stderr), to see load imbalance
+AOP_VERBOSE=1 mpirun --oversubscribe -np 4 ./bin/aop data/snap/web-BerkStan.txt N
+```
+
+Load-balancing schemes D and DPD, ANOP and the AVX2 kernel are built and run as described in the sections for Navaira and Madiha below.
+
+### Expected output
+
+```
+$ ./bin/baseline data/snap/email-Enron.txt
+triangles 727044
+time_ms 13.336
+```
+
+The `time_ms` value depends on the machine. The triangle counts must be:
+
+| Graph | Nodes | Triangles |
+|---|---|---|
+| email-Enron | 36,692 | 727,044 |
+| web-Google | 875,713 | 13,391,903 |
+| web-BerkStan | 685,230 | 64,690,980 |
+
+These match the paper's Table 12. Tiny graphs: triangle = 1, K4 = 4, star = 0, bowtie = 2, `dirty.txt` (duplicates and a self-loop) = 1.
+
+## Reproduce our results
+
+```bash
+make
+make test                                  # all counters on all tiny graphs (and AOP for p = 1, 2, 4, 8)
+bash src/baseline/run_baseline.sh data/snap/email-Enron.txt data/snap/web-Google.txt data/snap/web-BerkStan.txt
+```
+
+`run_baseline.sh` does one warm-up run and takes the median of 5 runs for NodeIterator++, NodeIteratorN, OpenMP (1, 2, 4, 8 threads with static, dynamic and guided scheduling), MPI AOP (p = 1, 2, 4, 8) and the hybrid (2x2, 2x4, 4x2 ranks x threads). It writes `results/baseline.csv` and stops with an error if any version gives a different triangle count from NodeIteratorN. Do not run other heavy programs while it runs, and keep the laptop plugged in. The run takes several minutes.
+
+## Notes and limitations
+
+- All MPI processes run on one machine and share memory. The paper used a 64-node, 1,024-core cluster. Absolute speedups are therefore not comparable with the paper, and all timings in our report are from our own runs.
+- In our AOP each rank loads the whole CSR graph (loading is not timed) but counts only the triangles whose lowest node is in its own range. The work, and therefore the speedup behaviour, is the same as in the paper's AOP, but we do not measure its memory saving.
+- The laptop has 10 physical cores (6 performance + 4 efficiency), so we use at most 8 processes x threads for speedup results.
+- Medians are reported because timings on a laptop vary from run to run.
+
+## Load balancing and partitioner (Navaira)
+
+[Navaira: add how to build and run schemes N, D and DPD, the experiment script, and the expected output here.]
+
+## ANOP and AVX2 (Madiha)
+
+[Madiha: add how to build and run the direct and surrogate versions, the AVX2 kernel and its test, and the expected output here.]
