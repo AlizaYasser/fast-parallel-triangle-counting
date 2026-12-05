@@ -6,11 +6,17 @@ AVX2   = -mavx2
 
 COMMON = src/common/graph.cpp
 
-all: bin/baseline mpi
+PART   = src/partition/partition.cpp
+
+all: bin/baseline bin/balance mpi
 
 bin/baseline: src/baseline/main.cpp src/baseline/counters.h $(COMMON) src/common/graph.h src/common/intersect.h
 	@mkdir -p bin
 	$(CXX) $(CXXFLAGS) $< $(COMMON) -o $@
+
+bin/balance: src/partition/balance.cpp $(PART) src/partition/partition.h $(COMMON) src/common/graph.h
+	@mkdir -p bin
+	$(CXX) $(CXXFLAGS) $< $(PART) $(COMMON) -o $@
 
 # MPI programs (need mpicxx / OpenMPI). Skipped quietly if mpicxx is missing.
 mpi:
@@ -19,9 +25,9 @@ mpi:
 
 mpi_build: bin/aop
 
-bin/aop: src/mpi_aop/aop.cpp src/baseline/counters.h $(COMMON) src/common/graph.h src/common/intersect.h
+bin/aop: src/mpi_aop/aop.cpp src/baseline/counters.h $(PART) src/partition/partition.h $(COMMON) src/common/graph.h src/common/intersect.h
 	@mkdir -p bin
-	$(MPICXX) $(CXXFLAGS) $< $(COMMON) -o $@
+	$(MPICXX) $(CXXFLAGS) -DHAVE_PARTITION $< $(PART) $(COMMON) -o $@
 
 test: bin/baseline
 	@bash scripts/test_tiny.sh

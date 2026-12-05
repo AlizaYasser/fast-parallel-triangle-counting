@@ -2,7 +2,7 @@
 // OWNER: Aliza.
 //
 // Usage: mpirun -np P ./bin/aop <graph.txt> [scheme] [threads] [schedule]
-//   scheme   : N (default, equal nodes) | D | DPD   (D, DPD need Navaira's partition(); build with -DHAVE_PARTITION)
+//   scheme   : N (default, equal nodes) | D | DH | DDH | DH2 | DPD   (all but N use Navaira's partition())
 //   threads  : OpenMP threads inside each rank (default 1 = pure MPI AOP)
 //   schedule : static | dynamic | guided (default dynamic; only used when threads > 1)
 // Output (rank 0 only, exactly two lines):  triangles <count>   time_ms <milliseconds>
@@ -62,7 +62,12 @@ int main(int argc, char** argv) {
         bound = partition_equal_nodes(g.n, p);
     } else {
 #ifdef HAVE_PARTITION
-        Scheme s = (scheme == "D") ? Scheme::D : Scheme::DPD;
+        Scheme s;
+        if (!parse_scheme(scheme, s)) {
+            if (rank == 0) std::fprintf(stderr, "unknown scheme %s (use N, D, DH, DDH, DH2 or DPD)\n", scheme.c_str());
+            MPI_Finalize();
+            return 1;
+        }
         bound = partition(g, p, s);
 #else
         if (rank == 0) std::fprintf(stderr, "scheme %s needs Navaira's partition(); build with -DHAVE_PARTITION\n", scheme.c_str());
