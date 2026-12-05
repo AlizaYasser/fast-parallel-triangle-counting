@@ -38,11 +38,16 @@ for G in "$@"; do
         read c m <<< "$(median5 ./bin/baseline "$G" omp $t $s)"; row omp 1 $t $s $c $m
     done; done
     if [ $HAVE_MPI = 1 ]; then
-        for p in 1 2 4 8; do
-            read c m <<< "$(median5 mpirun --oversubscribe -np $p ./bin/aop "$G" N 1)"; row aop $p 1 - $c $m
-        done
-        for cfg in "2 2" "2 4" "4 2"; do set -- $cfg
-            read c m <<< "$(median5 mpirun --oversubscribe -np $1 ./bin/aop "$G" N $2 dynamic)"; row aop_omp $1 $2 dynamic $c $m
+        # --bind-to none: OpenMPI otherwise pins each rank to one core when p <= 2,
+        # which would trap OpenMP threads on a single core.
+        MPI="mpirun --oversubscribe --bind-to none"
+        for sch in N D DPD; do
+            for p in 1 2 4 8; do
+                read c m <<< "$(median5 $MPI -np $p ./bin/aop "$G" $sch 1)"; row aop_$sch $p 1 - $c $m
+            done
+            for cfg in "2 2" "2 4" "4 2"; do set -- $cfg
+                read c m <<< "$(median5 $MPI -np $1 ./bin/aop "$G" $sch $2 dynamic)"; row aop_omp_$sch $1 $2 dynamic $c $m
+            done
         done
     fi
 done
