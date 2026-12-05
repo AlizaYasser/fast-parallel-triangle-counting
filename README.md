@@ -39,7 +39,7 @@ A SNAP edge list: a text file with one edge `u v` per line; lines starting with 
 ## Build
 
 ```bash
-make            # builds bin/baseline, and bin/aop if mpicxx is installed
+make            # builds bin/baseline, bin/balance, and bin/aop if mpicxx is installed
 make test       # checks the tiny graphs against their known answers
 make clean
 ```
@@ -74,12 +74,17 @@ Every program prints exactly two lines: `triangles <count>` and `time_ms <millis
 # MPI AOP: mpirun -np P ./bin/aop <graph> [scheme] [threads] [schedule]
 mpirun --oversubscribe -np 4 ./bin/aop data/snap/web-Google.txt N          # 4 processes, equal-node split
 mpirun --oversubscribe -np 4 ./bin/aop data/snap/web-Google.txt N 2 dynamic  # 4 processes x 2 OpenMP threads
+mpirun --oversubscribe -np 4 ./bin/aop data/snap/web-Google.txt DPD        # load-balanced split: N | D | DH | DDH | DH2 | DPD
+mpirun --oversubscribe --bind-to none -np 2 ./bin/aop data/snap/web-Google.txt DPD 4 dynamic  # 2 processes x 4 threads
+./bin/balance data/snap/web-Google.txt 2 4 8   # check the ranges and the exact work per rank for every scheme
 
 # per-rank times (to stderr), to see load imbalance
 AOP_VERBOSE=1 mpirun --oversubscribe -np 4 ./bin/aop data/snap/web-BerkStan.txt N
 ```
 
-Load-balancing schemes D and DPD, ANOP and the AVX2 kernel are built and run as described in the sections for Navaira and Madiha below.
+For runs that mix MPI processes and OpenMP threads, add `--bind-to none` to `mpirun`. OpenMPI otherwise pins each process to a single core when two or fewer processes are started, which traps all of its threads on that one core and makes the run look much slower than it is.
+
+ANOP and the AVX2 kernel are described in the section for Madiha below.
 
 ### Expected output
 
@@ -107,7 +112,7 @@ make test                                  # all counters on all tiny graphs (an
 bash src/baseline/run_baseline.sh data/snap/email-Enron.txt data/snap/web-Google.txt data/snap/web-BerkStan.txt
 ```
 
-`run_baseline.sh` does one warm-up run and takes the median of 5 runs for NodeIterator++, NodeIteratorN, OpenMP (1, 2, 4, 8 threads with static, dynamic and guided scheduling), MPI AOP (p = 1, 2, 4, 8) and the hybrid (2x2, 2x4, 4x2 ranks x threads). It writes `results/baseline.csv` and stops with an error if any version gives a different triangle count from NodeIteratorN. Do not run other heavy programs while it runs, and keep the laptop plugged in. The run takes several minutes.
+`run_baseline.sh` does one warm-up run and takes the median of 5 runs for NodeIterator++, NodeIteratorN, OpenMP (1, 2, 4, 8 threads with static, dynamic and guided scheduling), MPI AOP with the schemes N, D and DPD (p = 1, 2, 4, 8) and the hybrid (2x2, 2x4, 4x2 ranks x threads). It runs MPI with `--bind-to none`. It writes `results/baseline.csv` and stops with an error if any version gives a different triangle count from NodeIteratorN. Do not run other heavy programs while it runs, and keep the laptop plugged in. The run takes several minutes.
 
 ## Notes and limitations
 
@@ -118,7 +123,17 @@ bash src/baseline/run_baseline.sh data/snap/email-Enron.txt data/snap/web-Google
 
 ## Load balancing and partitioner (Navaira)
 
-[Navaira: add how to build and run schemes N, D and DPD, the experiment script, and the expected output here.]
+`src/partition/partition.h` gives `partition(g, p, scheme)`, which cuts the degree-ordered nodes into p contiguous ranges of about equal total cost, for the schemes N, D, DH, DDH, DH2 and DPD (Table 3 of the paper). AOP calls it; the Makefile builds it in.
+
+```bash
+bash data/gen/download_snap.sh                         # SNAP graphs into data/snap/ (not committed)
+python3 data/gen/gen_graph.py pa 200000 20 1 out.txt   # seeded skewed graph (or "gnp" for a uniform one)
+bash scripts/test_partition.sh                         # every scheme, p = 1, 2, 4, 8, must match the baseline count
+bash scripts/run_experiments.sh                        # writes results/balance*.csv (1 warm-up + median of 5)
+python3 scripts/make_plots.py web-BerkStan 4           # charts into report/
+```
+
+`./bin/balance <graph> 2 4 8` prints, for each scheme and p, the partition time, the imbalance (max work / mean work, 1.0 is perfect) and the exact NodeIteratorN work of every rank, without timing noise.
 
 ## ANOP and AVX2 (Madiha)
 
