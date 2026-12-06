@@ -2,7 +2,7 @@
 # Checks every load-balancing scheme: valid ranges, and AOP count = baseline count.
 # Usage: bash scripts/test_partition.sh   (from the repo root, after `make`)   OWNER: Navaira.
 cd "$(dirname "$0")/.." || exit 1
-MPIRUN=${MPIRUN:-"mpirun --oversubscribe"}
+MPIRUN=${MPIRUN:-"mpirun --oversubscribe --bind-to none"}
 mkdir -p data/gen/out
 [ -f data/gen/out/pa_test.txt ] || python3 data/gen/gen_graph.py pa 5000 10 7 data/gen/out/pa_test.txt
 fail=0

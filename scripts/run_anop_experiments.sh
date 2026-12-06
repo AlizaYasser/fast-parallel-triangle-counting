@@ -5,10 +5,10 @@
 #   Extra graph files (for example SNAP web-BerkStan) are added to the list.
 # Method: for every setting 1 warm-up run (not recorded) + REPS timed runs (default 5); the
 # summary uses the median. Every run is appended to results/anop_runs.csv (one file per person).
-# Environment: MPIRUN (default "mpirun --oversubscribe"), REPS, RUN_TIMEOUT seconds (default 300).
+# Environment: MPIRUN (default "mpirun --oversubscribe --bind-to none"), REPS, RUN_TIMEOUT seconds (default 300).
 # Keep the laptop plugged in and close other programs while it runs.
 cd "$(dirname "$0")/.." || exit 1
-MPIRUN=${MPIRUN:-"mpirun --oversubscribe"}
+MPIRUN=${MPIRUN:-"mpirun --oversubscribe --bind-to none"}
 REPS=${REPS:-5}
 RUN_TIMEOUT=${RUN_TIMEOUT:-300}
 OUT=results/anop_runs.csv

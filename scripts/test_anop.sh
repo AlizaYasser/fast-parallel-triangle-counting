@@ -4,7 +4,7 @@
 # checked against ./bin/baseline instead. OWNER: Madiha.
 # Usage: bash scripts/test_anop.sh [bigger_graph.txt ...]   (run from repo root, after `make`)
 cd "$(dirname "$0")/.." || exit 1
-MPIRUN=${MPIRUN:-"mpirun --oversubscribe"}
+MPIRUN=${MPIRUN:-"mpirun --oversubscribe --bind-to none"}
 if [ ! -x bin/anop ]; then echo "bin/anop not built (needs mpicxx): run 'make' first"; exit 1; fi
 fail=0; runs=0
 run() {  # graph expected

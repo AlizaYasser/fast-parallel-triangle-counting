@@ -14,7 +14,7 @@ cd "$(dirname "$0")/.." || exit 1
 SCHEMES=${SCHEMES:-"N D DPD"}
 PS=${PS:-"1 2 4 8"}
 RUNS=${RUNS:-5}
-MPIRUN=${MPIRUN:-"mpirun --oversubscribe"}
+MPIRUN=${MPIRUN:-"mpirun --oversubscribe --bind-to none"}
 
 [ -x bin/baseline ] && [ -x bin/aop ] && [ -x bin/balance ] || { echo "run make first"; exit 1; }
 

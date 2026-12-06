@@ -1,7 +1,7 @@
 # Parallel Triangle Counting in Big Graphs (Paper 43)
 
 CS-3006 Parallel and Distributed Computing, Fall 2026. Group: Parallel Minds (Section B).
-Members: Aliza [roll no.], Navaira Azmat [roll no.], Madiha Shahzad [roll no.]
+Members: Aliza Yasser (23i-0501), Navaira Azmat (22i-1039), Madiha Shahzad (23i-0784)
 
 Base paper: S. Arifuzzaman, M. Khan, M. Marathe, *Fast Parallel Algorithms for Counting and Listing Triangles in Big Graphs*, ACM TKDD 14(1), Article 5, 2019.
 
@@ -29,7 +29,7 @@ data/tiny/       hand-checked test graphs
 data/gen/        graph generators and download script              (Navaira)
 scripts/         experiment and plot scripts, tiny-graph test
 results/         CSV timings (our own runs only)
-report/          report text and figures
+report/          figures made by scripts/make_plots.py (the report itself is report.pdf)
 ```
 
 ## Input format
@@ -137,4 +137,34 @@ python3 scripts/make_plots.py web-BerkStan 4           # charts into report/
 
 ## ANOP and AVX2 (Madiha)
 
-[Madiha: add how to build and run the direct and surrogate versions, the AVX2 kernel and its test, and the expected output here.]
+ANOP (non-overlapping partitions, direct and surrogate approach) with an optional AVX2 intersection kernel and OpenMP threads inside each process. Source: `src/mpi_anop/` (see also `src/mpi_anop/README.md`). Built by `make` (needs `mpicxx`).
+
+```bash
+# mpirun --oversubscribe --bind-to none -np P ./bin/anop <graph> <direct|surrogate> [threads] [scalar|avx2]
+mpirun --oversubscribe --bind-to none -np 4 ./bin/anop data/snap/web-Google.txt surrogate          # paper's surrogate approach
+mpirun --oversubscribe --bind-to none -np 4 ./bin/anop data/snap/web-Google.txt direct             # paper's direct approach
+mpirun --oversubscribe --bind-to none -np 4 ./bin/anop data/snap/web-Google.txt surrogate 1 avx2   # with the AVX2 kernel
+mpirun --oversubscribe --bind-to none -np 2 ./bin/anop data/snap/web-Google.txt surrogate 4 avx2   # 2 processes x 4 threads
+ANOP_VERBOSE=1 mpirun --oversubscribe --bind-to none -np 4 ./bin/anop data/snap/web-Google.txt surrogate   # messages, bytes per rank (stderr)
+```
+
+Expected output: the same two lines as the other programs, `triangles 13391903` for web-Google (the count must be identical for direct and surrogate, scalar and AVX2, and every p and thread count), and `time_ms <t>` for the slowest rank.
+
+Tests:
+
+```bash
+make test_avx2    # AVX2 kernel against the scalar merge on random sorted lists; prints "AVX2 TEST PASSED"
+make test_anop    # ANOP against the known answers: p = 1, 2, 4, 8, direct and surrogate, scalar and AVX2, 1 and 2 threads
+```
+
+Experiments (write `results/anop_runs.csv`, `results/anop_summary.csv` and `results/anop_kernel_bench.csv`; the scripts use `--bind-to none` by default, set `MPIRUN` to change it):
+
+```bash
+REPS=3 bash scripts/run_anop_experiments.sh data/snap/email-Enron.txt data/snap/web-Google.txt
+```
+
+Without a graph argument the script uses two small generated graphs (`pa_50k`, `gnp_4k`). Our reported ANOP results come from the command above.
+
+## Reproducing the load-balancing and ANOP experiments
+
+The experiment scripts run MPI with `--bind-to none` by default (see the note in the Run section). The SNAP graphs must be in `data/snap/` first (see "Download the datasets"). Do not run two experiment scripts at the same time, and keep the laptop idle while they run.
