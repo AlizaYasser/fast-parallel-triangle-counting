@@ -6,7 +6,7 @@ AVX2   = -mavx2
 
 COMMON = src/common/graph.cpp
 
-all: bin/baseline bin/test_avx2 mpi
+all: bin/baseline bin/balance bin/test_avx2 mpi
 
 bin/baseline: src/baseline/main.cpp src/baseline/counters.h $(COMMON) src/common/graph.h src/common/intersect.h
 	@mkdir -p bin
@@ -19,9 +19,16 @@ mpi:
 
 mpi_build: bin/aop bin/anop
 
-bin/aop: src/mpi_aop/aop.cpp src/baseline/counters.h $(COMMON) src/common/graph.h src/common/intersect.h
+PART = src/partition/partition.cpp
+
+bin/aop: src/mpi_aop/aop.cpp src/baseline/counters.h $(COMMON) $(PART) src/partition/partition.h src/common/graph.h src/common/intersect.h
 	@mkdir -p bin
-	$(MPICXX) $(CXXFLAGS) $< $(COMMON) -o $@
+	$(MPICXX) $(CXXFLAGS) -DHAVE_PARTITION $< $(COMMON) $(PART) -o $@
+
+# Load-balancing checker (Navaira): ranges and exact work per rank for every scheme, no MPI needed.
+bin/balance: src/partition/balance.cpp $(COMMON) $(PART) src/partition/partition.h
+	@mkdir -p bin
+	$(CXX) $(CXXFLAGS) src/partition/balance.cpp $(COMMON) $(PART) -o $@
 
 # ANOP (Madiha): MPI non-overlapping algorithm + AVX2 intersect.
 bin/anop: src/mpi_anop/anop.cpp src/mpi_anop/intersect_avx2.h $(COMMON) src/common/graph.h src/common/intersect.h
