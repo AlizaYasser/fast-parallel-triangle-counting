@@ -6,33 +6,42 @@ AVX2   = -mavx2
 
 COMMON = src/common/graph.cpp
 
-PART   = src/partition/partition.cpp
-
-all: bin/baseline bin/balance mpi
+all: bin/baseline bin/test_avx2 mpi
 
 bin/baseline: src/baseline/main.cpp src/baseline/counters.h $(COMMON) src/common/graph.h src/common/intersect.h
 	@mkdir -p bin
 	$(CXX) $(CXXFLAGS) $< $(COMMON) -o $@
-
-bin/balance: src/partition/balance.cpp $(PART) src/partition/partition.h $(COMMON) src/common/graph.h
-	@mkdir -p bin
-	$(CXX) $(CXXFLAGS) $< $(PART) $(COMMON) -o $@
 
 # MPI programs (need mpicxx / OpenMPI). Skipped quietly if mpicxx is missing.
 mpi:
 	@if command -v $(MPICXX) >/dev/null 2>&1; then $(MAKE) --no-print-directory mpi_build; \
 	else echo "mpicxx not found: skipping MPI targets (sudo apt install openmpi-bin libopenmpi-dev)"; fi
 
-mpi_build: bin/aop
+mpi_build: bin/aop bin/anop
 
-bin/aop: src/mpi_aop/aop.cpp src/baseline/counters.h $(PART) src/partition/partition.h $(COMMON) src/common/graph.h src/common/intersect.h
+bin/aop: src/mpi_aop/aop.cpp src/baseline/counters.h $(COMMON) src/common/graph.h src/common/intersect.h
 	@mkdir -p bin
-	$(MPICXX) $(CXXFLAGS) -DHAVE_PARTITION $< $(PART) $(COMMON) -o $@
+	$(MPICXX) $(CXXFLAGS) $< $(COMMON) -o $@
+
+# ANOP (Madiha): MPI non-overlapping algorithm + AVX2 intersect.
+bin/anop: src/mpi_anop/anop.cpp src/mpi_anop/intersect_avx2.h $(COMMON) src/common/graph.h src/common/intersect.h
+	@mkdir -p bin
+	$(MPICXX) $(CXXFLAGS) $< $(COMMON) -o $@
+
+bin/test_avx2: src/mpi_anop/test_intersect_avx2.cpp src/mpi_anop/intersect_avx2.h src/common/intersect.h
+	@mkdir -p bin
+	$(CXX) $(CXXFLAGS) $< -o $@
 
 test: bin/baseline
 	@bash scripts/test_tiny.sh
 
+test_avx2: bin/test_avx2
+	./bin/test_avx2
+
+test_anop: bin/anop bin/baseline
+	@bash scripts/test_anop.sh
+
 clean:
 	rm -rf bin *.o
 
-.PHONY: all mpi mpi_build test clean
+.PHONY: all mpi mpi_build test test_avx2 test_anop clean
