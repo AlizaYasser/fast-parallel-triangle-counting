@@ -160,7 +160,7 @@ make test_anop    # ANOP against the known answers: p = 1, 2, 4, 8, direct and s
 Experiments (write `results/anop_runs.csv`, `results/anop_summary.csv` and `results/anop_kernel_bench.csv`; the scripts use `--bind-to none` by default, set `MPIRUN` to change it):
 
 ```bash
-REPS=3 bash scripts/run_anop_experiments.sh data/snap/email-Enron.txt data/snap/web-Google.txt
+REPS=5 bash scripts/run_anop_experiments.sh data/snap/email-Enron.txt data/snap/web-Google.txt data/snap/web-BerkStan.txt
 ```
 
 Without a graph argument the script uses two small generated graphs (`pa_50k`, `gnp_4k`). Our reported ANOP results come from the command above.
